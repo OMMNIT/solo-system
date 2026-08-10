@@ -3,6 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import Input from "@/components/forms/Input";
 
+import apiClient from "@/api/axios";
+
 export default function LoginForm() {
   const navigate = useNavigate();
 
@@ -31,26 +33,12 @@ export default function LoginForm() {
     try {
       setLoading(true);
 
-      const response = await fetch(
-        "http://127.0.0.1:8000/auth/login",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            email: email,
-            password: password,
-          }),
-        }
-      );
+      const response = await apiClient.post("/auth/login", {
+        email: email,
+        password: password,
+      });
 
-      const data = await response.json();
-
-      if (!response.ok) {
-        setError(data.detail || "Invalid email or password.");
-        return;
-      }
+      const data = response.data;
 
       // Save JWT token
       localStorage.setItem("access_token", data.access_token);
@@ -60,10 +48,11 @@ export default function LoginForm() {
 
       // Go to dashboard
       navigate("/dashboard");
-    } catch (err) {
-      setError(
-        "Unable to connect to the server. Please make sure the backend is running."
-      );
+    } catch (err: any) {
+      const message =
+        err.response?.data?.detail ||
+        "Unable to connect to the server. Please make sure the backend is running.";
+      setError(message);
     } finally {
       setLoading(false);
     }

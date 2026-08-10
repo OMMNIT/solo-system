@@ -5,6 +5,8 @@ import Input from "@/components/forms/Input";
 import PasswordInput from "@/components/forms/PasswordInput";
 import { motion } from "framer-motion";
 
+import apiClient from "@/api/axios";
+
 export default function RegisterForm() {
   const navigate = useNavigate();
 
@@ -88,27 +90,11 @@ export default function RegisterForm() {
     try {
       setLoading(true);
 
-      const response = await fetch(
-        "http://127.0.0.1:8000/auth/register",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            full_name: fullName,
-            email: email,
-            password: password,
-          }),
-        }
-      );
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        setError(data.detail || "Registration failed.");
-        return;
-      }
+      await apiClient.post("/auth/register", {
+        full_name: fullName,
+        email: email,
+        password: password,
+      });
 
       setSuccess("Account created successfully!");
 
@@ -120,10 +106,11 @@ export default function RegisterForm() {
       setTimeout(() => {
         navigate("/login");
       }, 1000);
-    } catch (err) {
-      setError(
-        "Unable to connect to the server. Please make sure the backend is running."
-      );
+    } catch (err: any) {
+      const message =
+        err.response?.data?.detail ||
+        "Unable to connect to the server. Please make sure the backend is running.";
+      setError(message);
     } finally {
       setLoading(false);
     }

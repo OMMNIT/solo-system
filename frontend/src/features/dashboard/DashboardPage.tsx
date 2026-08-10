@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
+import apiClient from "@/api/axios";
 
 interface User {
   id: number;
@@ -8,14 +9,24 @@ interface User {
   email: string;
 }
 
+interface UserProgress {
+  user_id: number;
+  xp: number;
+  level: number;
+  streak: number;
+  last_workout_date: string | null;
+}
+
 export default function DashboardPage() {
   const navigate = useNavigate();
 
   const [user, setUser] = useState<User | null>(null);
+  const [progress, setProgress] = useState<UserProgress | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    const fetchCurrentUser = async () => {
+    const fetchDashboardData = async () => {
       const token = localStorage.getItem("access_token");
 
       if (!token) {
@@ -24,43 +35,26 @@ export default function DashboardPage() {
       }
 
       try {
-        const response = await fetch(
-          "http://127.0.0.1:8000/auth/me",
-          {
-            method: "GET",
-            headers: {
-              Authorization: `Bearer ${token}`,
-              Accept: "application/json",
-            },
-          }
-        );
+        setLoading(true);
+        setError("");
 
-        if (response.status === 401) {
-          localStorage.removeItem("access_token");
-          localStorage.removeItem("user");
-          navigate("/login");
-          return;
-        }
+        const [userRes, progressRes] = await Promise.all([
+          apiClient.get<User>("/auth/me"),
+          apiClient.get<UserProgress>("/progress/me"),
+        ]);
 
-        if (!response.ok) {
-          throw new Error("Failed to fetch user");
-        }
-
-        const data: User = await response.json();
-
-        setUser(data);
-        localStorage.setItem("user", JSON.stringify(data));
-      } catch (error) {
-        console.error(
-          "Failed to load current user:",
-          error
-        );
+        setUser(userRes.data);
+        setProgress(progressRes.data);
+        localStorage.setItem("user", JSON.stringify(userRes.data));
+      } catch (err: any) {
+        console.error("Failed to load dashboard data:", err);
+        setError("Unable to load live dashboard statistics.");
       } finally {
         setLoading(false);
       }
     };
 
-    fetchCurrentUser();
+    fetchDashboardData();
   }, [navigate]);
 
   const handleLogout = () => {
@@ -74,7 +68,7 @@ export default function DashboardPage() {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#08050d] text-white">
         <div className="text-center">
-          <div className="text-5xl">🚀</div>
+          <div className="text-5xl animate-bounce">🚀</div>
 
           <p className="mt-4 text-gray-400">
             Loading your Solo System...
@@ -94,7 +88,7 @@ export default function DashboardPage() {
 
           <button
             onClick={() => navigate("/login")}
-            className="mt-4 rounded-xl bg-purple-600 px-5 py-2 text-white"
+            className="mt-4 rounded-xl bg-purple-600 px-5 py-2 text-white hover:bg-purple-500 transition"
           >
             Back to Login
           </button>
@@ -138,6 +132,12 @@ export default function DashboardPage() {
       {/* Dashboard */}
       <section className="mx-auto max-w-7xl px-8 py-12">
 
+        {error && (
+          <div className="mb-6 rounded-xl bg-red-500/10 border border-red-500/20 p-4 text-sm text-red-400">
+            {error}
+          </div>
+        )}
+
         {/* Welcome */}
         <motion.div
           initial={{ opacity: 0, y: 30 }}
@@ -170,19 +170,19 @@ export default function DashboardPage() {
 
           <DashboardCard
             title="Level"
-            value="1"
+            value={progress ? String(progress.level) : "1"}
             description="Current level"
           />
 
           <DashboardCard
             title="XP"
-            value="0"
+            value={progress ? String(progress.xp) : "0"}
             description="Experience points"
           />
 
           <DashboardCard
             title="Streak"
-            value="0 🔥"
+            value={progress ? `${progress.streak} 🔥` : "0 🔥"}
             description="Day streak"
           />
 

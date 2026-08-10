@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
+import apiClient from "@/api/axios";
 
 interface Workout {
   id: number;
@@ -70,34 +71,13 @@ export default function WorkoutsPage() {
       setLoading(true);
       setError("");
 
-      const response = await fetch(
-        "http://127.0.0.1:8000/workouts",
-        {
-          method: "GET",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            Accept: "application/json",
-          },
-        }
-      );
-
-      if (response.status === 401) {
-        localStorage.removeItem("access_token");
-        localStorage.removeItem("user");
-        navigate("/login");
-        return;
-      }
-
-      if (!response.ok) {
-        throw new Error("Failed to load workouts.");
-      }
-
-      const data = await response.json();
-
-      setWorkouts(data);
-    } catch (err) {
+      const response = await apiClient.get<Workout[]>("/workouts");
+      setWorkouts(response.data);
+    } catch (err: any) {
       console.error(err);
-      setError("Unable to load workouts.");
+      setError(
+        err.response?.data?.detail || "Unable to load workouts."
+      );
     } finally {
       setLoading(false);
     }
@@ -151,41 +131,16 @@ export default function WorkoutsPage() {
       setCreating(true);
       setError("");
 
-      const response = await fetch(
-        "http://127.0.0.1:8000/workouts",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            name: name.trim(),
-            description: description.trim() || null,
-            workout_date: workoutDate,
-            duration_minutes: duration
-              ? Number(duration)
-              : null,
-          }),
-        }
-      );
+      const response = await apiClient.post<Workout>("/workouts", {
+        name: name.trim(),
+        description: description.trim() || null,
+        workout_date: workoutDate,
+        duration_minutes: duration
+          ? Number(duration)
+          : null,
+      });
 
-      if (response.status === 401) {
-        localStorage.removeItem("access_token");
-        localStorage.removeItem("user");
-        navigate("/login");
-        return;
-      }
-
-      if (!response.ok) {
-        const data = await response.json();
-
-        throw new Error(
-          data.detail || "Failed to create workout."
-        );
-      }
-
-      const newWorkout = await response.json();
+      const newWorkout = response.data;
 
       setWorkouts((current) => [
         newWorkout,
@@ -201,7 +156,7 @@ export default function WorkoutsPage() {
       setShowCreate(false);
     } catch (err: any) {
       setError(
-        err.message || "Unable to create workout."
+        err.response?.data?.detail || "Unable to create workout."
       );
     } finally {
       setCreating(false);
@@ -264,43 +219,20 @@ export default function WorkoutsPage() {
       setUpdating(true);
       setError("");
 
-      const response = await fetch(
-        `http://127.0.0.1:8000/workouts/${editingWorkout.id}`,
+      const response = await apiClient.patch<Workout>(
+        `/workouts/${editingWorkout.id}`,
         {
-          method: "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            name: name.trim(),
-            description: description.trim() || null,
-            workout_date: workoutDate,
-            duration_minutes: duration
-              ? Number(duration)
-              : null,
-            completed: completed,
-          }),
+          name: name.trim(),
+          description: description.trim() || null,
+          workout_date: workoutDate,
+          duration_minutes: duration
+            ? Number(duration)
+            : null,
+          completed: completed,
         }
       );
 
-      if (response.status === 401) {
-        localStorage.removeItem("access_token");
-        localStorage.removeItem("user");
-        navigate("/login");
-        return;
-      }
-
-      if (!response.ok) {
-        const data = await response.json();
-
-        throw new Error(
-          data.detail || "Failed to update workout."
-        );
-      }
-
-      const updatedWorkout: Workout =
-        await response.json();
+      const updatedWorkout = response.data;
 
       setWorkouts((current) =>
         current.map((workout) =>
@@ -321,7 +253,7 @@ export default function WorkoutsPage() {
       setShowEdit(false);
     } catch (err: any) {
       setError(
-        err.message || "Unable to update workout."
+        err.response?.data?.detail || "Unable to update workout."
       );
     } finally {
       setUpdating(false);
@@ -343,35 +275,14 @@ export default function WorkoutsPage() {
     try {
       setError("");
 
-      const response = await fetch(
-        `http://127.0.0.1:8000/workouts/${workout.id}`,
+      const response = await apiClient.patch<Workout>(
+        `/workouts/${workout.id}`,
         {
-          method: "PATCH",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({
-            completed: !workout.completed,
-          }),
+          completed: !workout.completed,
         }
       );
 
-      if (response.status === 401) {
-        localStorage.removeItem("access_token");
-        localStorage.removeItem("user");
-        navigate("/login");
-        return;
-      }
-
-      if (!response.ok) {
-        throw new Error(
-          "Failed to update workout."
-        );
-      }
-
-      const updatedWorkout: Workout =
-        await response.json();
+      const updatedWorkout = response.data;
 
       setWorkouts((current) =>
         current.map((item) =>
@@ -380,9 +291,11 @@ export default function WorkoutsPage() {
             : item
         )
       );
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      setError("Unable to update workout.");
+      setError(
+        err.response?.data?.detail || "Unable to update workout."
+      );
     }
   };
 
@@ -407,37 +320,18 @@ export default function WorkoutsPage() {
     try {
       setError("");
 
-      const response = await fetch(
-        `http://127.0.0.1:8000/workouts/${id}`,
-        {
-          method: "DELETE",
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
-
-      if (response.status === 401) {
-        localStorage.removeItem("access_token");
-        localStorage.removeItem("user");
-        navigate("/login");
-        return;
-      }
-
-      if (!response.ok) {
-        throw new Error(
-          "Failed to delete workout."
-        );
-      }
+      await apiClient.delete(`/workouts/${id}`);
 
       setWorkouts((current) =>
         current.filter(
           (workout) => workout.id !== id
         )
       );
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      setError("Unable to delete workout.");
+      setError(
+        err.response?.data?.detail || "Unable to delete workout."
+      );
     }
   };
 

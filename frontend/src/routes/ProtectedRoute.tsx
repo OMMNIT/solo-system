@@ -1,18 +1,28 @@
-import type { ReactNode } from "react";
-import { Navigate } from "react-router-dom";
+import React from "react";
+import { Navigate, useLocation } from "react-router-dom";
 
-type ProtectedRouteProps = {
-  children: ReactNode;
-};
+interface ProtectedRouteProps {
+  children: React.ReactNode;
+}
 
 export default function ProtectedRoute({
   children,
 }: ProtectedRouteProps) {
+  const location = useLocation();
+
   const token = localStorage.getItem("access_token");
 
+  // User is not logged in
   if (!token) {
-    return <Navigate to="/login" replace />;
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{ from: location }}
+      />
+    );
   }
 
+  // User is logged in
   return <>{children}</>;
 }

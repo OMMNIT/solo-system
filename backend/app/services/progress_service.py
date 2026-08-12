@@ -4,7 +4,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.progress import UserProgress, WorkoutReward
+from app.models.quest import Quest, UserQuest, QuestReward
 from app.models.workout import Workout
+from app.models.habit import HabitCompletion
 
 
 # ============================================================
@@ -49,15 +51,13 @@ def calculate_level(xp: int) -> int:
     100 - 199 XP    → Level 2
     200 - 299 XP    → Level 3
     etc.
-
-    We can make this more sophisticated later.
     """
 
     return (xp // 100) + 1
 
 
 # ============================================================
-# Calculate streak
+# Calculate workout streak
 # ============================================================
 
 def calculate_streak(
@@ -80,17 +80,6 @@ def calculate_streak(
 
     if not completed_workouts:
         return 0, None
-
-    # Remove duplicate dates.
-    #
-    # Example:
-    # 2026-08-10
-    # 2026-08-10
-    # 2026-08-09
-    #
-    # becomes:
-    # 2026-08-10
-    # 2026-08-09
 
     workout_dates = sorted(
         {
@@ -135,22 +124,10 @@ def recalculate_progress(
     )
 
     # --------------------------------------------------------
-    # Calculate XP from rewards
+    # Calculate XP from Workout rewards
     # --------------------------------------------------------
 
-    total_xp = db.scalar(
-        select(
-            WorkoutReward.xp_earned
-        )
-        .where(
-            WorkoutReward.user_id == user_id
-        )
-    )
-
-    # The above returns only one value if used directly,
-    # so calculate the actual sum below.
-
-    rewards = list(
+    workout_rewards = list(
         db.scalars(
             select(WorkoutReward).where(
                 WorkoutReward.user_id == user_id
@@ -158,20 +135,72 @@ def recalculate_progress(
         ).all()
     )
 
-    total_xp = sum(
+    total_workout_xp = sum(
         reward.xp_earned
-        for reward in rewards
+        for reward in workout_rewards
     )
+
+    # --------------------------------------------------------
+    # Calculate XP from Quest rewards
+    # --------------------------------------------------------
+
+    quest_rewards = list(
+        db.scalars(
+            select(QuestReward).where(
+                QuestReward.user_id == user_id
+            )
+        ).all()
+    )
+
+    total_quest_xp = sum(
+        reward.xp_earned
+        for reward in quest_rewards
+    )
+
+    # --------------------------------------------------------
+    # Calculate XP from Habit completions
+    # --------------------------------------------------------
+
+    habit_completions = list(
+        db.scalars(
+            select(HabitCompletion).where(
+                HabitCompletion.user_id == user_id
+            )
+        ).all()
+    )
+
+    total_habit_xp = sum(
+        completion.xp_earned
+        for completion in habit_completions
+    )
+
+    # --------------------------------------------------------
+    # Total XP
+    # --------------------------------------------------------
+
+    total_xp = (
+        total_workout_xp
+        + total_quest_xp
+        + total_habit_xp
+    )
+
+    progress.xp = total_xp
 
     # --------------------------------------------------------
     # Calculate level
     # --------------------------------------------------------
 
-    progress.xp = total_xp
     progress.level = calculate_level(total_xp)
 
     # --------------------------------------------------------
-    # Calculate streak
+    # Calculate workout streak
+    #
+    # IMPORTANT:
+    # We are intentionally keeping the existing workout
+    # streak behavior unchanged for now.
+    #
+    # Later we can build a separate "overall activity streak"
+    # combining workouts, quests and habits.
     # --------------------------------------------------------
 
     streak, last_workout_date = calculate_streak(
@@ -181,6 +210,10 @@ def recalculate_progress(
 
     progress.streak = streak
     progress.last_workout_date = last_workout_date
+
+    # --------------------------------------------------------
+    # Save
+    # --------------------------------------------------------
 
     db.commit()
     db.refresh(progress)
@@ -198,10 +231,6 @@ def award_workout_xp(
     workout: Workout,
 ) -> UserProgress:
 
-    # --------------------------------------------------------
-    # Check whether this workout already gave XP
-    # --------------------------------------------------------
-
     existing_reward = db.scalar(
         select(WorkoutReward).where(
             WorkoutReward.user_id == user_id,
@@ -209,19 +238,11 @@ def award_workout_xp(
         )
     )
 
-    # --------------------------------------------------------
-    # Already rewarded
-    # --------------------------------------------------------
-
     if existing_reward is not None:
         return recalculate_progress(
             db=db,
             user_id=user_id,
         )
-
-    # --------------------------------------------------------
-    # Create reward
-    # --------------------------------------------------------
 
     reward = WorkoutReward(
         user_id=user_id,
@@ -231,10 +252,6 @@ def award_workout_xp(
 
     db.add(reward)
     db.commit()
-
-    # --------------------------------------------------------
-    # Recalculate user's progression
-    # --------------------------------------------------------
 
     return recalculate_progress(
         db=db,
@@ -252,10 +269,6 @@ def remove_workout_xp(
     workout_id: int,
 ) -> UserProgress:
 
-    # --------------------------------------------------------
-    # Find reward
-    # --------------------------------------------------------
-
     reward = db.scalar(
         select(WorkoutReward).where(
             WorkoutReward.user_id == user_id,
@@ -263,17 +276,59 @@ def remove_workout_xp(
         )
     )
 
-    # --------------------------------------------------------
-    # No reward exists
-    # --------------------------------------------------------
-
     if reward is not None:
         db.delete(reward)
         db.commit()
 
-    # --------------------------------------------------------
-    # Recalculate XP, level and streak
-    # --------------------------------------------------------
+    return recalculate_progress(
+        db=db,
+        user_id=user_id,
+    )
+
+
+# ============================================================
+# Award XP for completing a quest
+# ============================================================
+
+def award_quest_xp(
+    db: Session,
+    user_id: int,
+    user_quest: UserQuest,
+    quest: Quest,
+) -> UserProgress:
+
+    existing_reward = db.scalar(
+        select(QuestReward).where(
+            QuestReward.user_id == user_id,
+            QuestReward.user_quest_id == user_quest.id,
+        )
+    )
+
+    if existing_reward is not None:
+        return recalculate_progress(
+            db=db,
+            user_id=user_id,
+        )
+
+    reward = QuestReward(
+        user_id=user_id,
+        user_quest_id=user_quest.id,
+        quest_id=quest.id,
+        xp_earned=quest.xp_reward,
+    )
+
+    db.add(reward)
+
+    try:
+        db.commit()
+
+    except Exception:
+        db.rollback()
+
+        return recalculate_progress(
+            db=db,
+            user_id=user_id,
+        )
 
     return recalculate_progress(
         db=db,

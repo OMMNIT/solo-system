@@ -1,15 +1,10 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
+
 import apiClient from "@/api/axios";
 
-interface User {
-  id: number;
-  full_name: string;
-  email: string;
-}
-
-interface UserProgress {
+interface Progress {
   user_id: number;
   xp: number;
   level: number;
@@ -17,45 +12,67 @@ interface UserProgress {
   last_workout_date: string | null;
 }
 
+interface User {
+  id?: number;
+  full_name?: string;
+  email?: string;
+}
+
 export default function DashboardPage() {
   const navigate = useNavigate();
 
-  const [user, setUser] = useState<User | null>(null);
-  const [progress, setProgress] = useState<UserProgress | null>(null);
+  const [user, setUser] = useState<User>({});
+  const [progress, setProgress] = useState<Progress | null>(null);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const fetchDashboardData = async () => {
-      const token = localStorage.getItem("access_token");
+    loadDashboard();
+  }, []);
 
-      if (!token) {
-        navigate("/login");
-        return;
+  const loadDashboard = async () => {
+    try {
+      setLoading(true);
+      setError("");
+
+      // --------------------------------------------------------
+      // Load logged-in user
+      // --------------------------------------------------------
+
+      const storedUser = localStorage.getItem("user");
+
+      if (storedUser) {
+        try {
+          setUser(JSON.parse(storedUser));
+        } catch {
+          console.warn("Unable to parse stored user.");
+        }
       }
 
-      try {
-        setLoading(true);
-        setError("");
+      // --------------------------------------------------------
+      // Load REAL progress from backend
+      // --------------------------------------------------------
 
-        const [userRes, progressRes] = await Promise.all([
-          apiClient.get<User>("/auth/me"),
-          apiClient.get<UserProgress>("/progress/me"),
-        ]);
+      const response = await apiClient.get<Progress>("/progress/me");
 
-        setUser(userRes.data);
-        setProgress(progressRes.data);
-        localStorage.setItem("user", JSON.stringify(userRes.data));
-      } catch (err: any) {
-        console.error("Failed to load dashboard data:", err);
-        setError("Unable to load live dashboard statistics.");
-      } finally {
-        setLoading(false);
-      }
-    };
+      setProgress(response.data);
+    } catch (err: any) {
+      console.error("Dashboard loading error:", err);
 
-    fetchDashboardData();
-  }, [navigate]);
+      const message =
+        err.response?.data?.detail ||
+        "Unable to load your progress.";
+
+      setError(message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // ------------------------------------------------------------
+  // Logout
+  // ------------------------------------------------------------
 
   const handleLogout = () => {
     localStorage.removeItem("access_token");
@@ -64,268 +81,302 @@ export default function DashboardPage() {
     navigate("/login");
   };
 
+  // ------------------------------------------------------------
+  // Loading state
+  // ------------------------------------------------------------
+
   if (loading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#08050d] text-white">
+      <div className="flex min-h-screen items-center justify-center bg-[#08050d] text-white">
         <div className="text-center">
-          <div className="text-5xl animate-bounce">🚀</div>
+          <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-purple-500/20 border-t-purple-500" />
 
           <p className="mt-4 text-gray-400">
             Loading your Solo System...
           </p>
         </div>
-      </main>
+      </div>
     );
   }
 
-  if (!user) {
+  // ------------------------------------------------------------
+  // Error state
+  // ------------------------------------------------------------
+
+  if (error) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#08050d] text-white">
-        <div className="text-center">
-          <h2 className="text-2xl font-bold">
-            Unable to load your account.
-          </h2>
-
-          <button
-            onClick={() => navigate("/login")}
-            className="mt-4 rounded-xl bg-purple-600 px-5 py-2 text-white hover:bg-purple-500 transition"
-          >
-            Back to Login
-          </button>
-        </div>
-      </main>
-    );
-  }
-
-  return (
-    <main className="min-h-screen bg-[#08050d] text-white">
-
-      {/* Navbar */}
-      <nav className="border-b border-purple-500/10 bg-white/5 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-8 py-5">
-
-          <h1 className="text-2xl font-bold text-purple-400">
-            Solo System 🚀
-          </h1>
-
-          <button
-            onClick={handleLogout}
-            className="
-              rounded-xl
-              border border-purple-500/20
-              bg-white/5
-              px-5
-              py-2
-              text-sm
-              text-gray-300
-              transition
-              hover:bg-purple-500/10
-              hover:text-white
-            "
-          >
-            Logout
-          </button>
-
-        </div>
-      </nav>
-
-      {/* Dashboard */}
-      <section className="mx-auto max-w-7xl px-8 py-12">
-
-        {error && (
-          <div className="mb-6 rounded-xl bg-red-500/10 border border-red-500/20 p-4 text-sm text-red-400">
-            {error}
-          </div>
-        )}
-
-        {/* Welcome */}
-        <motion.div
-          initial={{ opacity: 0, y: 30 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6 }}
-        >
-          <p className="text-sm text-purple-400">
-            YOUR SOLO JOURNEY
-          </p>
-
-          <h2 className="mt-2 text-4xl font-bold">
-            Welcome back,{" "}
-            <span className="text-purple-400">
-              {user.full_name}
-            </span>{" "}
-            👋
+      <div className="flex min-h-screen items-center justify-center bg-[#08050d] px-6 text-white">
+        <div className="w-full max-w-md rounded-2xl border border-red-500/20 bg-red-500/5 p-8 text-center">
+          <h2 className="text-2xl font-bold text-red-400">
+            Unable to load dashboard
           </h2>
 
           <p className="mt-3 text-gray-400">
+            {error}
+          </p>
+
+          <button
+            onClick={loadDashboard}
+            className="mt-6 rounded-xl bg-purple-600 px-6 py-3 font-semibold text-white transition hover:bg-purple-500"
+          >
+            Try Again
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // ------------------------------------------------------------
+  // Real backend values
+  // ------------------------------------------------------------
+
+  const xp = progress?.xp ?? 0;
+  const level = progress?.level ?? 1;
+  const streak = progress?.streak ?? 0;
+
+  const fullName = user?.full_name || "Warrior";
+  const email = user?.email || "";
+
+  // ------------------------------------------------------------
+  // Modules
+  // ------------------------------------------------------------
+
+  const modules = [
+    {
+      title: "Habits",
+      description: "Build powerful daily habits",
+      icon: "🔥",
+      path: "/habits",
+    },
+    {
+      title: "Workouts",
+      description: "Track your fitness journey",
+      icon: "🏋️",
+      path: "/workouts",
+    },
+    {
+      title: "Quests",
+      description: "Complete your daily missions",
+      icon: "⚔️",
+      path: "/quests",
+    },
+    {
+      title: "Profile",
+      description: "View your character and progression",
+      icon: "👤",
+      path: "/profile",
+    },
+    {
+      title: "Progress",
+      description: "Track your overall growth",
+      icon: "📈",
+      path: "/progress",
+    },
+  ];
+
+  return (
+    <div className="min-h-screen bg-[#08050d] text-white">
+
+      {/* ======================================================
+          HEADER
+      ====================================================== */}
+
+      <header className="border-b border-purple-500/10 bg-[#100b16]">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-8 py-5">
+
+          <button
+            onClick={() => navigate("/dashboard")}
+            className="text-2xl font-bold text-purple-400 transition hover:text-purple-300"
+          >
+            Solo System 🚀
+          </button>
+
+          <div className="flex items-center gap-4">
+
+            <button
+              onClick={() => navigate("/profile")}
+              className="rounded-xl border border-purple-500/30 bg-purple-500/10 px-6 py-2 text-purple-300 transition hover:bg-purple-500/20"
+            >
+              👤 Profile
+            </button>
+
+            <button
+              onClick={handleLogout}
+              className="rounded-xl border border-purple-500/20 px-6 py-2 text-gray-300 transition hover:bg-white/5"
+            >
+              Logout
+            </button>
+
+          </div>
+        </div>
+      </header>
+
+      {/* ======================================================
+          MAIN
+      ====================================================== */}
+
+      <main className="mx-auto max-w-7xl px-8 py-14">
+
+        {/* ====================================================
+            WELCOME
+        ==================================================== */}
+
+        <section>
+
+          <p className="text-sm font-medium uppercase tracking-wide text-purple-400">
+            Your Solo Journey
+          </p>
+
+          <h1 className="mt-3 text-4xl font-bold">
+            Welcome back{" "}
+            <span className="text-purple-400">
+              {fullName}
+            </span>{" "}
+            👋
+          </h1>
+
+          <p className="mt-3 text-lg text-gray-400">
             This is your personal command center.
           </p>
 
-          <p className="mt-2 text-sm text-gray-500">
-            {user.email}
-          </p>
-        </motion.div>
+          {email && (
+            <p className="mt-2 text-gray-500">
+              {email}
+            </p>
+          )}
 
-        {/* Stats */}
-        <div className="mt-10 grid gap-6 md:grid-cols-3">
+        </section>
 
-          <DashboardCard
+        {/* ====================================================
+            STATS
+        ==================================================== */}
+
+        <section className="mt-12 grid gap-6 md:grid-cols-3">
+
+          <StatCard
             title="Level"
-            value={progress ? String(progress.level) : "1"}
+            value={level}
             description="Current level"
           />
 
-          <DashboardCard
+          <StatCard
             title="XP"
-            value={progress ? String(progress.xp) : "0"}
+            value={xp}
             description="Experience points"
           />
 
-          <DashboardCard
+          <StatCard
             title="Streak"
-            value={progress ? `${progress.streak} 🔥` : "0 🔥"}
+            value={`${streak} 🔥`}
             description="Day streak"
           />
 
-        </div>
+        </section>
 
-        {/* Modules */}
-        <div className="mt-10">
+        {/* ====================================================
+            MODULES
+        ==================================================== */}
 
-          <h3 className="text-2xl font-bold">
+        <section className="mt-14">
+
+          <h2 className="text-3xl font-bold">
             Your Modules
-          </h3>
+          </h2>
 
-          <div className="mt-6 grid gap-6 md:grid-cols-2 lg:grid-cols-4">
+          <p className="mt-2 text-gray-400">
+            Build your system one day at a time.
+          </p>
 
-            {/* WORKOUTS */}
-            <ModuleCard
-              emoji="🏋️"
-              title="Workouts"
-              description="Track your fitness journey"
-              onClick={() => {
-                console.log("Workouts clicked");
-                navigate("/workouts");
-              }}
-            />
+          <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
 
-            {/* QUESTS */}
-            <ModuleCard
-              emoji="📚"
-              title="Quests"
-              description="Complete your daily missions"
-            />
+            {modules.map((module, index) => (
+              <motion.button
+                key={module.title}
+                type="button"
+                initial={{
+                  opacity: 0,
+                  y: 20,
+                }}
+                animate={{
+                  opacity: 1,
+                  y: 0,
+                }}
+                transition={{
+                  duration: 0.4,
+                  delay: index * 0.08,
+                }}
+                whileHover={{
+                  y: -5,
+                  scale: 1.02,
+                }}
+                whileTap={{
+                  scale: 0.98,
+                }}
+                onClick={() => navigate(module.path)}
+                className="group rounded-2xl border border-purple-500/10 bg-[#15111a] p-7 text-left transition hover:border-purple-500/40 hover:bg-[#1a1421] hover:shadow-[0_0_35px_rgba(168,85,247,0.12)]"
+              >
 
-            {/* HABITS */}
-            <ModuleCard
-              emoji="🎯"
-              title="Habits"
-              description="Build better habits"
-            />
+                <div className="text-4xl">
+                  {module.icon}
+                </div>
 
-            {/* PROGRESS */}
-            <ModuleCard
-              emoji="📈"
-              title="Progress"
-              description="Track your overall growth"
-            />
+                <h3 className="mt-5 text-2xl font-semibold">
+                  {module.title}
+                </h3>
+
+                <p className="mt-2 text-gray-400">
+                  {module.description}
+                </p>
+
+                <div className="mt-6 text-sm font-semibold text-purple-400 transition group-hover:text-purple-300">
+                  Open →
+                </div>
+
+              </motion.button>
+            ))}
 
           </div>
 
-        </div>
+        </section>
 
-      </section>
-
-    </main>
+      </main>
+    </div>
   );
 }
 
-/* -------------------------------------------------- */
-/* Dashboard Card */
-/* -------------------------------------------------- */
+/* ============================================================
+   STAT CARD
+   ============================================================ */
 
-function DashboardCard({
+function StatCard({
   title,
   value,
   description,
 }: {
   title: string;
-  value: string;
+  value: string | number;
   description: string;
 }) {
   return (
     <motion.div
-      whileHover={{ y: -4 }}
-      className="
-        rounded-2xl
-        border border-purple-500/10
-        bg-white/5
-        p-6
-        backdrop-blur-xl
-      "
+      whileHover={{
+        y: -3,
+      }}
+      className="rounded-2xl border border-purple-500/10 bg-[#15111a] p-7"
     >
-      <p className="text-gray-400">
+
+      <p className="text-sm font-medium text-gray-400">
         {title}
       </p>
 
-      <p className="mt-2 text-4xl font-bold text-purple-400">
+      <p className="mt-4 text-4xl font-bold text-purple-400">
         {value}
       </p>
 
-      <p className="mt-2 text-sm text-gray-500">
+      <p className="mt-2 text-gray-500">
         {description}
       </p>
+
     </motion.div>
-  );
-}
-
-/* -------------------------------------------------- */
-/* Module Card */
-/* -------------------------------------------------- */
-
-function ModuleCard({
-  emoji,
-  title,
-  description,
-  onClick,
-}: {
-  emoji: string;
-  title: string;
-  description: string;
-  onClick?: () => void;
-}) {
-  return (
-    <motion.button
-      type="button"
-      onClick={onClick}
-      whileHover={{ scale: 1.02, y: -4 }}
-      whileTap={{ scale: 0.98 }}
-      className="
-        w-full
-        cursor-pointer
-        rounded-2xl
-        border border-purple-500/10
-        bg-white/5
-        p-6
-        text-left
-        backdrop-blur-xl
-        transition
-        hover:border-purple-500/30
-        focus:outline-none
-        focus:ring-2
-        focus:ring-purple-500/40
-      "
-    >
-      <div className="text-3xl">
-        {emoji}
-      </div>
-
-      <h4 className="mt-4 text-xl font-semibold">
-        {title}
-      </h4>
-
-      <p className="mt-2 text-sm text-gray-400">
-        {description}
-      </p>
-    </motion.button>
   );
 }

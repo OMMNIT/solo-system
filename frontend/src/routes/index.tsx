@@ -1,43 +1,83 @@
-import { createBrowserRouter } from "react-router-dom";
+import { Navigate, createBrowserRouter } from "react-router-dom";
 
-import MainLayout from "@/components/layout/MainLayout";
+// ============================================================
+// PUBLIC PAGES
+// ============================================================
 
 import LandingPage from "@/pages/LandingPage";
 
-import LoginPage from "@/features/auth/pages/LoginPage";
-import RegisterPage from "@/features/auth/pages/RegisterPage";
+import LoginForm from "@/features/auth/components/LoginForm";
+import RegisterForm from "@/features/auth/components/RegisterForm";
+
+// ============================================================
+// PROTECTED PAGES
+// ============================================================
+
 import DashboardPage from "@/features/dashboard/DashboardPage";
+import ProgressPage from "@/features/progress/ProgressPage";
+
+import ProfilePage from "@/pages/ProfilePage";
+import QuestsPage from "@/pages/QuestsPage";
 import WorkoutsPage from "@/pages/WorkoutsPage";
+import HabitsPage from "@/pages/HabitsPage";
+
+// ============================================================
+// AUTH GUARD
+// ============================================================
 
 import ProtectedRoute from "./ProtectedRoute";
 
-const router = createBrowserRouter([
+// ============================================================
+// ROUTER
+// ============================================================
+
+export const router = createBrowserRouter([
+  // ==========================================================
+  // PUBLIC ROUTES
+  // ==========================================================
+
   {
     path: "/",
-    element: <MainLayout />,
-    children: [
-      {
-        index: true,
-        element: <LandingPage />,
-      },
-    ],
+    element: <LandingPage />,
   },
 
   {
     path: "/login",
-    element: <LoginPage />,
+    element: <LoginForm />,
   },
 
   {
     path: "/register",
-    element: <RegisterPage />,
+    element: <RegisterForm />,
   },
+
+  // ==========================================================
+  // PROTECTED ROUTES
+  // ==========================================================
 
   {
     path: "/dashboard",
     element: (
       <ProtectedRoute>
         <DashboardPage />
+      </ProtectedRoute>
+    ),
+  },
+
+  {
+    path: "/profile",
+    element: (
+      <ProtectedRoute>
+        <ProfilePage />
+      </ProtectedRoute>
+    ),
+  },
+
+  {
+    path: "/progress",
+    element: (
+      <ProtectedRoute>
+        <ProgressPage />
       </ProtectedRoute>
     ),
   },
@@ -50,6 +90,31 @@ const router = createBrowserRouter([
       </ProtectedRoute>
     ),
   },
-]);
 
-export default router;
+  {
+    path: "/quests",
+    element: (
+      <ProtectedRoute>
+        <QuestsPage />
+      </ProtectedRoute>
+    ),
+  },
+
+  {
+    path: "/habits",
+    element: (
+      <ProtectedRoute>
+        <HabitsPage />
+      </ProtectedRoute>
+    ),
+  },
+
+  // ==========================================================
+  // FALLBACK
+  // ==========================================================
+
+  {
+    path: "*",
+    element: <Navigate to="/" replace />,
+  },
+]);

@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
@@ -15,16 +17,15 @@ from app.services.progress_service import (
     remove_workout_xp,
 )
 
-
 router = APIRouter(
     prefix="/workouts",
     tags=["Workouts"],
 )
 
 
-# --------------------------------------------------
+# ============================================================
 # Create Workout
-# --------------------------------------------------
+# ============================================================
 
 @router.post(
     "",
@@ -48,9 +49,9 @@ def create_workout(
     return workout
 
 
-# --------------------------------------------------
+# ============================================================
 # Get All Workouts
-# --------------------------------------------------
+# ============================================================
 
 @router.get(
     "",
@@ -66,9 +67,9 @@ def get_workouts(
     )
 
 
-# --------------------------------------------------
+# ============================================================
 # Get Single Workout
-# --------------------------------------------------
+# ============================================================
 
 @router.get(
     "/{workout_id}",
@@ -94,23 +95,25 @@ def get_workout(
     return workout
 
 
-# --------------------------------------------------
-# Update Workout
-# --------------------------------------------------
+# ============================================================
+# Start Workout
+# ============================================================
 
-@router.patch(
-    "/{workout_id}",
+@router.post(
+    "/{workout_id}/start",
     response_model=WorkoutResponse,
 )
-def update_workout(
+def start_workout(
     workout_id: int,
-    workout_data: WorkoutUpdate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    # --------------------------------------------------
-    # Find workout
-    # --------------------------------------------------
+    """
+    Start a workout using the server's UTC timestamp.
+
+    This timestamp is authoritative for completion timing.
+    The frontend timer cannot be used to bypass this.
+    """
 
     workout = WorkoutRepository.get_by_id(
         db=db,
@@ -124,23 +127,132 @@ def update_workout(
             detail="Workout not found.",
         )
 
-    # --------------------------------------------------
-    # Remember previous completion state
-    # --------------------------------------------------
+    if workout.completed:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Workout is already completed.",
+        )
+
+    # If already started, don't reset the timer.
+    if workout.started_at is not None:
+        return workout
+
+    workout.started_at = datetime.now(timezone.utc)
+
+    db.commit()
+    db.refresh(workout)
+
+    return workout
+
+
+# ============================================================
+# Update Workout
+# ============================================================
+
+@router.patch(
+    "/{workout_id}",
+    response_model=WorkoutResponse,
+)
+def update_workout(
+    workout_id: int,
+    workout_data: WorkoutUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    workout = WorkoutRepository.get_by_id(
+        db=db,
+        workout_id=workout_id,
+        user_id=current_user.id,
+    )
+
+    if workout is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Workout not found.",
+        )
 
     was_completed = workout.completed
-
-    # --------------------------------------------------
-    # Get requested updates
-    # --------------------------------------------------
 
     updates = workout_data.model_dump(
         exclude_unset=True
     )
 
-    # --------------------------------------------------
+    requested_completion = updates.get("completed")
+
+    # ========================================================
+    # SERVER-SIDE TIMER ENFORCEMENT
+    # ========================================================
+
+    if requested_completion is True and not was_completed:
+
+        # ----------------------------------------------------
+        # Workout must have been started
+        # ----------------------------------------------------
+
+        if workout.started_at is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    "Workout must be started before it can be completed."
+                ),
+            )
+
+        # ----------------------------------------------------
+        # Check required duration
+        # ----------------------------------------------------
+
+        if workout.duration_minutes is not None:
+
+            now = datetime.now(timezone.utc)
+
+            started_at = workout.started_at
+
+            # Handle databases returning a naive datetime
+            # despite timezone=True.
+            if started_at.tzinfo is None:
+                started_at = started_at.replace(
+                    tzinfo=timezone.utc
+                )
+
+            elapsed_seconds = (
+                now - started_at
+            ).total_seconds()
+
+            required_seconds = (
+                workout.duration_minutes * 60
+            )
+
+            if elapsed_seconds < required_seconds:
+
+                remaining_seconds = max(
+                    0,
+                    int(
+                        required_seconds
+                        - elapsed_seconds
+                    ),
+                )
+
+                remaining_minutes = (
+                    remaining_seconds // 60
+                )
+
+                remaining_seconds_display = (
+                    remaining_seconds % 60
+                )
+
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=(
+                        "Workout duration has not been completed. "
+                        f"Time remaining: "
+                        f"{remaining_minutes}m "
+                        f"{remaining_seconds_display}s."
+                    ),
+                )
+
+    # ========================================================
     # Update workout
-    # --------------------------------------------------
+    # ========================================================
 
     workout = WorkoutRepository.update(
         db=db,
@@ -148,15 +260,9 @@ def update_workout(
         **updates,
     )
 
-    # --------------------------------------------------
+    # ========================================================
     # COMPLETED: false → true
-    # --------------------------------------------------
-    #
-    # Award XP only when the workout is actually
-    # completed for the first time.
-    #
-    # WorkoutReward prevents duplicate XP.
-    # --------------------------------------------------
+    # ========================================================
 
     if (
         not was_completed
@@ -168,13 +274,9 @@ def update_workout(
             workout=workout,
         )
 
-    # --------------------------------------------------
+    # ========================================================
     # COMPLETED: true → false
-    # --------------------------------------------------
-    #
-    # Remove the XP reward if the user marks the
-    # workout as incomplete again.
-    # --------------------------------------------------
+    # ========================================================
 
     elif (
         was_completed
@@ -189,9 +291,9 @@ def update_workout(
     return workout
 
 
-# --------------------------------------------------
+# ============================================================
 # Delete Workout
-# --------------------------------------------------
+# ============================================================
 
 @router.delete(
     "/{workout_id}",
@@ -214,10 +316,9 @@ def delete_workout(
             detail="Workout not found.",
         )
 
-    # --------------------------------------------------
-    # If the workout was completed, remove its XP
-    # before deleting it.
-    # --------------------------------------------------
+    # --------------------------------------------------------
+    # Remove XP if completed
+    # --------------------------------------------------------
 
     if workout.completed:
         remove_workout_xp(
@@ -226,9 +327,9 @@ def delete_workout(
             workout_id=workout.id,
         )
 
-    # --------------------------------------------------
+    # --------------------------------------------------------
     # Delete workout
-    # --------------------------------------------------
+    # --------------------------------------------------------
 
     WorkoutRepository.delete(
         db=db,

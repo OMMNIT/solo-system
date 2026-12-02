@@ -11,6 +11,7 @@ interface Workout {
   workout_date: string;
   duration_minutes: number | null;
   completed: boolean;
+  started_at: string | null;
   created_at: string;
 }
 
@@ -38,6 +39,10 @@ export default function WorkoutsPage() {
 
   const [creating, setCreating] = useState(false);
   const [updating, setUpdating] = useState(false);
+
+  // Workout timer state
+  const [currentTime, setCurrentTime] = useState(Date.now());
+  const [startingWorkoutId, setStartingWorkoutId] = useState<number | null>(null);
 
   const token = localStorage.getItem("access_token");
 
@@ -86,6 +91,47 @@ export default function WorkoutsPage() {
   useEffect(() => {
     fetchWorkouts();
   }, []);
+
+  // --------------------------------------------------
+  // Workout Timer
+  // --------------------------------------------------
+
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      setCurrentTime(Date.now());
+    }, 1000);
+
+    return () => {
+      window.clearInterval(interval);
+    };
+  }, []);
+
+  // --------------------------------------------------
+  // Workout Timer Helpers
+  // --------------------------------------------------
+
+  const getRemainingSeconds = (workout: Workout): number => {
+    if (!workout.started_at || !workout.duration_minutes) {
+      return 0;
+    }
+
+    const startedAt = new Date(workout.started_at).getTime();
+    const requiredSeconds = workout.duration_minutes * 60;
+    const elapsedSeconds = Math.floor(
+      (currentTime - startedAt) / 1000
+    );
+
+    return Math.max(0, requiredSeconds - elapsedSeconds);
+  };
+
+  const formatRemainingTime = (seconds: number): string => {
+    const minutes = Math.floor(seconds / 60);
+    const remainingSeconds = seconds % 60;
+
+    return `${String(minutes).padStart(2, "0")}:${String(
+      remainingSeconds
+    ).padStart(2, "0")}`;
+  };
 
   // --------------------------------------------------
   // Open Create Modal
@@ -261,14 +307,107 @@ export default function WorkoutsPage() {
   };
 
   // --------------------------------------------------
+  // Start Workout
+  // --------------------------------------------------
+
+  const startWorkout = async (workout: Workout) => {
+    if (!token) {
+      navigate("/login");
+      return;
+    }
+
+    if (workout.completed || workout.started_at) {
+      return;
+    }
+
+    try {
+      setError("");
+      setStartingWorkoutId(workout.id);
+
+      const response = await apiClient.post<Workout>(
+        `/workouts/${workout.id}/start`
+      );
+
+      const startedWorkout = response.data;
+
+      setWorkouts((current) =>
+        current.map((item) =>
+          item.id === startedWorkout.id
+            ? startedWorkout
+            : item
+        )
+      );
+    } catch (err: any) {
+      console.error(err);
+      setError(
+        err.response?.data?.detail ||
+          "Unable to start workout."
+      );
+    } finally {
+      setStartingWorkoutId(null);
+    }
+  };
+
+  // --------------------------------------------------
   // Toggle Completed
   // --------------------------------------------------
 
-  const toggleCompleted = async (
-    workout: Workout
-  ) => {
+  const toggleCompleted = async (workout: Workout) => {
     if (!token) {
       navigate("/login");
+      return;
+    }
+
+    // Allow an already completed workout to be marked incomplete.
+    if (workout.completed) {
+      try {
+        setError("");
+
+        const response = await apiClient.patch<Workout>(
+          `/workouts/${workout.id}`,
+          {
+            completed: false,
+          }
+        );
+
+        const updatedWorkout = response.data;
+
+        setWorkouts((current) =>
+          current.map((item) =>
+            item.id === updatedWorkout.id
+              ? updatedWorkout
+              : item
+          )
+        );
+      } catch (err: any) {
+        console.error(err);
+        setError(
+          err.response?.data?.detail ||
+            "Unable to update workout."
+        );
+      }
+
+      return;
+    }
+
+    // A workout must be started before it can be completed.
+    if (!workout.started_at) {
+      setError(
+        "Please start the workout before completing it."
+      );
+      return;
+    }
+
+    // Frontend guard for a better user experience.
+    // The backend independently enforces the same rule.
+    const remainingSeconds = getRemainingSeconds(workout);
+
+    if (remainingSeconds > 0) {
+      setError(
+        `Workout is still in progress. ${formatRemainingTime(
+          remainingSeconds
+        )} remaining.`
+      );
       return;
     }
 
@@ -278,7 +417,7 @@ export default function WorkoutsPage() {
       const response = await apiClient.patch<Workout>(
         `/workouts/${workout.id}`,
         {
-          completed: !workout.completed,
+          completed: true,
         }
       );
 
@@ -294,7 +433,8 @@ export default function WorkoutsPage() {
     } catch (err: any) {
       console.error(err);
       setError(
-        err.response?.data?.detail || "Unable to update workout."
+        err.response?.data?.detail ||
+          "Unable to complete workout."
       );
     }
   };
@@ -676,31 +816,139 @@ export default function WorkoutsPage() {
 
                 </div>
 
-                {/* Complete Button */}
-                <button
-                  onClick={() =>
-                    toggleCompleted(workout)
-                  }
-                  className={`
-                    mt-6
-                    w-full
-                    rounded-xl
-                    px-4
-                    py-3
-                    text-sm
-                    font-semibold
-                    transition
-                    ${
-                      workout.completed
-                        ? "bg-green-500/10 text-green-400 hover:bg-green-500/20"
-                        : "bg-purple-500/10 text-purple-300 hover:bg-purple-500/20"
-                    }
-                  `}
-                >
-                  {workout.completed
-                    ? "✓ Workout Completed"
-                    : "Mark as Completed"}
-                </button>
+                {/* ================================================== */}
+                {/* WORKOUT TIMER / ACTION */}
+                {/* ================================================== */}
+
+                {!workout.completed && (
+                  <>
+                    {/* Not started */}
+                    {!workout.started_at && (
+                      <button
+                        type="button"
+                        onClick={() => startWorkout(workout)}
+                        disabled={startingWorkoutId === workout.id}
+                        className="
+                          mt-6
+                          w-full
+                          rounded-xl
+                          bg-gradient-to-r
+                          from-purple-600
+                          to-fuchsia-600
+                          px-4
+                          py-3
+                          text-sm
+                          font-semibold
+                          text-white
+                          transition
+                          hover:opacity-90
+                          disabled:cursor-not-allowed
+                          disabled:opacity-50
+                        "
+                      >
+                        {startingWorkoutId === workout.id
+                          ? "Starting..."
+                          : "▶ Start Workout"}
+                      </button>
+                    )}
+
+                    {/* Started */}
+                    {workout.started_at && (
+                      <div className="mt-6 space-y-3">
+                        <div
+                          className="
+                            rounded-2xl
+                            border
+                            border-purple-500/20
+                            bg-purple-500/5
+                            px-5
+                            py-4
+                            text-center
+                          "
+                        >
+                          <p className="text-xs font-medium uppercase tracking-wider text-gray-500">
+                            Workout Timer
+                          </p>
+
+                          <p
+                            className="
+                              mt-2
+                              text-4xl
+                              font-bold
+                              tabular-nums
+                              text-purple-400
+                            "
+                          >
+                            {getRemainingSeconds(workout) > 0
+                              ? formatRemainingTime(
+                                  getRemainingSeconds(workout)
+                                )
+                              : "00:00"}
+                          </p>
+
+                          {getRemainingSeconds(workout) > 0 ? (
+                            <p className="mt-2 text-xs text-gray-500">
+                              Keep going — complete when the timer reaches zero.
+                            </p>
+                          ) : (
+                            <p className="mt-2 text-xs font-medium text-green-400">
+                              ✓ Workout duration completed
+                            </p>
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => toggleCompleted(workout)}
+                          disabled={getRemainingSeconds(workout) > 0}
+                          className={`
+                            w-full
+                            rounded-xl
+                            px-4
+                            py-3
+                            text-sm
+                            font-semibold
+                            transition
+                            ${
+                              getRemainingSeconds(workout) > 0
+                                ? "cursor-not-allowed bg-white/5 text-gray-600"
+                                : "bg-green-600 text-white hover:bg-green-500"
+                            }
+                          `}
+                        >
+                          {getRemainingSeconds(workout) > 0
+                            ? `Complete in ${formatRemainingTime(
+                                getRemainingSeconds(workout)
+                              )}`
+                            : "✓ Complete Workout"}
+                        </button>
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {/* Completed */}
+                {workout.completed && (
+                  <button
+                    type="button"
+                    onClick={() => toggleCompleted(workout)}
+                    className="
+                      mt-6
+                      w-full
+                      rounded-xl
+                      bg-green-500/10
+                      px-4
+                      py-3
+                      text-sm
+                      font-semibold
+                      text-green-400
+                      transition
+                      hover:bg-green-500/20
+                    "
+                  >
+                    ✓ Workout Completed
+                  </button>
+                )}
 
               </motion.div>
             ))}

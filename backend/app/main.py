@@ -1,47 +1,52 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.core.database import Base, SessionLocal, engine
-
 # ============================================================
-# Models
+# MODELS
 # ============================================================
+# Importing models ensures SQLAlchemy knows about all models
+# when the application starts.
 
 from app.models.user import User
 from app.models.workout import Workout
-from app.models.progress import UserProgress, WorkoutReward
-from app.models.quest import Quest, UserQuest, QuestReward
 
-# Habit System
+from app.models.progress import (
+    UserProgress,
+    WorkoutReward,
+)
+
+from app.models.quest import (
+    Quest,
+    UserQuest,
+    QuestReward,
+)
+
 from app.models.habit import (
     Habit,
     UserHabit,
     HabitCompletion,
 )
 
+
 # ============================================================
-# API Routers
+# API ROUTERS
 # ============================================================
 
 from app.api.v1.auth import router as auth_router
 from app.api.v1.workouts import router as workout_router
 from app.api.progress import router as progress_router
+
 from app.api.quests import router as quest_router
-from app.api.habits import router as habit_router
-
-# ============================================================
-# Services
-# ============================================================
-
-from app.services.quest_service import seed_preset_quests
+from app.api.leaderboard import router as leaderboard_router
 
 
 # ============================================================
-# FastAPI Application
+# APPLICATION
 # ============================================================
 
 app = FastAPI(
     title="Solo System API",
+    description="Backend API for Solo System",
     version="1.0.0",
 )
 
@@ -63,32 +68,68 @@ app.add_middleware(
 
 
 # ============================================================
-# Database Initialization & Seeding
-# ============================================================
-
-Base.metadata.create_all(bind=engine)
-
-with SessionLocal() as db:
-    seed_preset_quests(db)
-
-
-# ============================================================
-# API Routes
-# ============================================================
-
-app.include_router(auth_router)
-app.include_router(workout_router)
-app.include_router(progress_router)
-app.include_router(quest_router)
-app.include_router(habit_router)
-
-
-# ============================================================
-# Root
+# ROOT
 # ============================================================
 
 @app.get("/")
 def root():
     return {
-        "message": "Solo System API is running"
+        "message": "Solo System API is running",
+        "status": "ok",
     }
+
+
+# ============================================================
+# HEALTH CHECK
+# ============================================================
+
+@app.get("/health")
+def health_check():
+    return {
+        "status": "healthy",
+    }
+
+
+# ============================================================
+# AUTHENTICATION
+# ============================================================
+
+app.include_router(
+    auth_router
+)
+
+
+# ============================================================
+# WORKOUTS
+# ============================================================
+
+app.include_router(
+    workout_router
+)
+
+
+# ============================================================
+# PROGRESS
+# ============================================================
+
+app.include_router(
+    progress_router
+)
+
+
+# ============================================================
+# QUESTS
+# ============================================================
+
+app.include_router(
+    quest_router
+)
+
+
+# ============================================================
+# LEADERBOARD
+# ============================================================
+
+app.include_router(
+    leaderboard_router
+)

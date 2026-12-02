@@ -148,24 +148,35 @@ export default function DashboardPage() {
       icon: "🔥",
       path: "/habits",
     },
+
     {
       title: "Workouts",
       description: "Track your fitness journey",
       icon: "🏋️",
       path: "/workouts",
     },
+
     {
       title: "Quests",
       description: "Complete your daily missions",
       icon: "⚔️",
       path: "/quests",
     },
+
+    {
+      title: "Leaderboard",
+      description: "Compete with the Solo community",
+      icon: "🏆",
+      path: "/leaderboard",
+    },
+
     {
       title: "Profile",
       description: "View your character and progression",
       icon: "👤",
       path: "/profile",
     },
+
     {
       title: "Progress",
       description: "Track your overall growth",
@@ -293,26 +304,33 @@ export default function DashboardPage() {
               <motion.button
                 key={module.title}
                 type="button"
+
                 initial={{
                   opacity: 0,
                   y: 20,
                 }}
+
                 animate={{
                   opacity: 1,
                   y: 0,
                 }}
+
                 transition={{
                   duration: 0.4,
                   delay: index * 0.08,
                 }}
+
                 whileHover={{
                   y: -5,
                   scale: 1.02,
                 }}
+
                 whileTap={{
                   scale: 0.98,
                 }}
+
                 onClick={() => navigate(module.path)}
+
                 className="group rounded-2xl border border-purple-500/10 bg-[#15111a] p-7 text-left transition hover:border-purple-500/40 hover:bg-[#1a1421] hover:shadow-[0_0_35px_rgba(168,85,247,0.12)]"
               >
 
@@ -344,6 +362,7 @@ export default function DashboardPage() {
   );
 }
 
+
 /* ============================================================
    STAT CARD
    ============================================================ */
@@ -362,6 +381,7 @@ function StatCard({
       whileHover={{
         y: -3,
       }}
+
       className="rounded-2xl border border-purple-500/10 bg-[#15111a] p-7"
     >
 

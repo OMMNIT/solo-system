@@ -1,0 +1,20 @@
+{
+  "logoFull": "/assets/branding/solo-logo-full.png",
+  "logoIcon": "/assets/branding/solo-logo-icon.png",
+  "logoText": "/assets/branding/solo-logo-text.png",
+  "appIcon": "/assets/branding/app-icon-512.png",
+  "avatars": [
+    {"id":"warrior","name":"Warrior","title":"Warrior"},
+    {"id":"shadow","name":"Shadow","title":"Shadow"},
+    {"id":"mage","name":"Mage","title":"Mage"},
+    {"id":"ranger","name":"Ranger","title":"Ranger"},
+    {"id":"berserker","name":"Berserker","title":"Berserker"},
+    {"id":"paladin","name":"Paladin","title":"Paladin"},
+    {"id":"assassin","name":"Assassin","title":"Assassin"},
+    {"id":"dragon-slayer","name":"Dragon Slayer","title":"Dragon Slayer"},
+    {"id":"necromancer","name":"Necromancer","title":"Necromancer"},
+    {"id":"monk","name":"Monk","title":"Monk"},
+    {"id":"cyber-knight","name":"Cyber Knight","title":"Cyber Knight"},
+    {"id":"lone-king","name":"Lone King","title":"Lone King"}
+  ]
+}

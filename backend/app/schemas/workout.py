@@ -3,8 +3,16 @@ from datetime import date, datetime
 from pydantic import BaseModel, ConfigDict, Field
 
 
+# ============================================================
+# Create Workout
+# ============================================================
+
 class WorkoutCreate(BaseModel):
-    name: str = Field(..., min_length=1, max_length=100)
+    name: str = Field(
+        ...,
+        min_length=1,
+        max_length=100,
+    )
 
     description: str | None = None
 
@@ -16,6 +24,10 @@ class WorkoutCreate(BaseModel):
         le=1440,
     )
 
+
+# ============================================================
+# Update Workout
+# ============================================================
 
 class WorkoutUpdate(BaseModel):
     name: str | None = Field(
@@ -37,14 +49,29 @@ class WorkoutUpdate(BaseModel):
     completed: bool | None = None
 
 
+# ============================================================
+# Workout Response
+# ============================================================
+
 class WorkoutResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+    model_config = ConfigDict(
+        from_attributes=True
+    )
 
     id: int
+
     user_id: int
+
     name: str
+
     description: str | None
+
     workout_date: date
+
     duration_minutes: int | None
+
     completed: bool
+
+    started_at: datetime | None
+
     created_at: datetime

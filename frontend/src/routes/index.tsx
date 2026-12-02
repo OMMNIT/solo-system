@@ -20,6 +20,7 @@ import ProfilePage from "@/pages/ProfilePage";
 import QuestsPage from "@/pages/QuestsPage";
 import WorkoutsPage from "@/pages/WorkoutsPage";
 import HabitsPage from "@/pages/HabitsPage";
+import LeaderboardPage from "@/pages/LeaderboardPage";
 
 // ============================================================
 // AUTH GUARD
@@ -105,6 +106,19 @@ export const router = createBrowserRouter([
     element: (
       <ProtectedRoute>
         <HabitsPage />
+      </ProtectedRoute>
+    ),
+  },
+
+  // ==========================================================
+  // LEADERBOARD
+  // ==========================================================
+
+  {
+    path: "/leaderboard",
+    element: (
+      <ProtectedRoute>
+        <LeaderboardPage />
       </ProtectedRoute>
     ),
   },
